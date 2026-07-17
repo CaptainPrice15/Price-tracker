@@ -1,0 +1,17 @@
+requests
+beautifulsoup4
+python-dotenv
+schedule
+plyer
+
+# Web app
+fastapi
+uvicorn[standard]
+python-multipart
+
+# Tests
+pytest
+httpx
+
+# Optional: Vercel KV / Upstash Redis persistence
+redis

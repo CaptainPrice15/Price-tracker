@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Price Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:#0b1120; --bg2:#0f172a; --card:#1e293b; --card2:#273449;
+      --text:#e2e8f0; --muted:#94a3b8; --accent:#22c55e; --accent-d:#16a34a;
+      --danger:#ef4444; --warn:#f59e0b; --blue:#3b82f6; --border:#334155;
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:radial-gradient(1200px 600px at 80% -10%, #14213d 0%, var(--bg) 55%);
+      color:var(--text); min-height:100vh; }
+    header { padding:18px 24px; border-bottom:1px solid var(--border);
+      display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;
+      background:linear-gradient(90deg, rgba(34,197,94,.12), transparent); }
+    header h1 { margin:0; font-size:22px; letter-spacing:.3px; }
+    header h1 span { color:var(--accent); }
+    .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    button { cursor:pointer; border:none; border-radius:9px; padding:9px 14px; font-size:13px;
+      font-weight:600; background:var(--card2); color:var(--text); transition:.15s; }
+    button:hover { transform:translateY(-1px); filter:brightness(1.1); }
+    button.primary { background:linear-gradient(180deg,var(--accent),var(--accent-d)); color:#04130a; }
+    button.ghost { background:transparent; border:1px solid var(--border); }
+    button:disabled { opacity:.6; cursor:progress; }
+    .stats { display:flex; gap:14px; padding:18px 24px 0; flex-wrap:wrap; }
+    .stat { background:var(--card); border:1px solid var(--border); border-radius:12px;
+      padding:14px 18px; min-width:140px; }
+    .stat .n { font-size:24px; font-weight:700; }
+    .stat .l { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+    .controls { display:flex; gap:10px; padding:18px 24px; flex-wrap:wrap; align-items:center; }
+    .controls input[type=search] { flex:1; min-width:200px; padding:10px 12px; border-radius:9px;
+      border:1px solid var(--border); background:var(--bg2); color:var(--text); }
+    .controls select { padding:10px 12px; border-radius:9px; border:1px solid var(--border);
+      background:var(--bg2); color:var(--text); }
+    form.add { background:var(--card); border:1px solid var(--border); border-radius:14px;
+      padding:16px; margin:8px 24px 0; display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+    form.add input { flex:1; min-width:150px; padding:10px 12px; border-radius:9px;
+      border:1px solid var(--border); background:var(--bg2); color:var(--text); }
+    .container { padding:18px 24px 40px; display:grid; grid-template-columns:repeat(auto-fill, minmax(360px,1fr)); gap:18px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px;
+      box-shadow:0 10px 30px rgba(0,0,0,.35); transition:.15s; position:relative; overflow:hidden; }
+    .card:hover { transform:translateY(-3px); border-color:#475569; }
+    .card .img { width:64px; height:64px; object-fit:contain; border-radius:10px; background:#0b1120;
+      position:absolute; top:16px; right:16px; padding:4px; }
+    .card h2 { margin:0 8px 6px 0; font-size:17px; padding-right:70px; }
+    .meta { color:var(--muted); font-size:12px; margin-bottom:10px; word-break:break-all; }
+    .prices { display:flex; gap:16px; margin:10px 0; flex-wrap:wrap; }
+    .prices > div { font-size:12px; color:var(--muted); }
+    .prices strong { display:block; font-size:19px; color:var(--text); margin-top:2px; }
+    .badge { display:inline-block; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:700;
+      text-transform:uppercase; letter-spacing:.04em; }
+    .badge.target_met { background:rgba(34,197,94,.18); color:var(--accent); }
+    .badge.tracking { background:rgba(59,130,246,.16); color:#93c5fd; }
+    .badge.unknown { background:rgba(148,163,184,.18); color:var(--muted); }
+    .badge.error { background:rgba(239,68,68,.18); color:#fca5a5; }
+    .drop { font-size:12px; color:var(--warn); margin-left:6px; }
+    .chart-wrap { height:170px; margin-top:8px; }
+    .actions { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+    .empty { text-align:center; color:var(--muted); padding:60px 20px; grid-column:1/-1; }
+    .skeleton { background:linear-gradient(90deg,#1e293b,#273449,#1e293b); background-size:200% 100%;
+      animation:sk 1.2s infinite; border-radius:16px; height:240px; }
+    @keyframes sk { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+    .toast { position:fixed; bottom:22px; right:22px; background:var(--card2); border:1px solid var(--border);
+      padding:13px 17px; border-radius:10px; opacity:0; transform:translateY(10px); transition:.25s; max-width:320px; }
+    .toast.show { opacity:1; transform:translateY(0); }
+    .spinner { width:14px; height:14px; border:2px solid rgba(255,255,255,.3); border-top-color:#fff;
+      border-radius:50%; display:inline-block; animation:spin .7s linear infinite; vertical-align:-2px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .err-hint { color:#fca5a5; font-size:12px; margin-top:6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Price <span>Tracker</span></h1>
+    <div class="toolbar">
+      <button class="primary" id="checkBtn" onclick="runCheck()"><span id="checkLbl">Check now</span></button>
+      <button class="ghost" onclick="loadAll()">Refresh</button>
+      <button class="ghost" onclick="testNotify()">Test alert</button>
+    </div>
+  </header>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="controls">
+    <input type="search" id="search" placeholder="Search products..." oninput="render()" />
+    <select id="sort" onchange="render()">
+      <option value="name">Sort: Name</option>
+      <option value="price_asc">Price: Low → High</option>
+      <option value="price_desc">Price: High → Low</option>
+      <option value="drop">Biggest drop</option>
+    </select>
+  </div>
+
+  <form class="add" id="addForm">
+    <input id="name" placeholder="Product name" required />
+    <input id="url" placeholder="https://..." required />
+    <input id="target" type="number" placeholder="Target (INR)" required />
+    <button class="primary" type="submit">Add product</button>
+  </form>
+
+  <div class="container" id="grid"></div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const fmt = (n) => n == null ? "—" : "₹" + Number(n).toLocaleString("en-IN", {maximumFractionDigits:2});
+    const esc = (s) => (s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const encId = (s) => btoa(unescape(encodeURIComponent(s))).replace(/=/g,'');
+    let PRODUCTS = [];
+
+    function toast(msg, isErr=false) {
+      const t = document.getElementById("toast");
+      t.textContent = msg; t.style.borderColor = isErr ? "var(--danger)" : "var(--border)";
+      t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2800);
+    }
+
+    async function loadStats() {
+      try {
+        const r = await fetch("/stats"); const s = await r.json();
+        document.getElementById("stats").innerHTML = `
+          <div class="stat"><div class="n">${s.total}</div><div class="l">Tracked</div></div>
+          <div class="stat"><div class="n" style="color:var(--accent)">${s.below_target}</div><div class="l">Below target</div></div>
+          <div class="stat"><div class="n" style="color:var(--danger)">${s.with_errors}</div><div class="l">Errors</div></div>
+          <div class="stat"><div class="n">${s.channels.length}</div><div class="l">Channels</div></div>`;
+      } catch(e) { /* ignore */ }
+    }
+
+    async function loadProducts() {
+      const res = await fetch("/products");
+      PRODUCTS = await res.json();
+      render();
+    }
+
+    function render() {
+      const q = document.getElementById("search").value.toLowerCase();
+      const sort = document.getElementById("sort").value;
+      let list = PRODUCTS.filter(p => p.name.toLowerCase().includes(q) || p.url.toLowerCase().includes(q));
+      list.sort((a,b) => {
+        if (sort==="price_asc") return (a.latest_price??1e9)-(b.latest_price??1e9);
+        if (sort==="price_desc") return (b.latest_price??-1)-(a.latest_price??-1);
+        if (sort==="drop") return (b.drop_pct??-1)-(a.drop_pct??-1);
+        return a.name.localeCompare(b.name);
+      });
+
+      const grid = document.getElementById("grid");
+      if (!list.length) {
+        grid.innerHTML = `<div class="empty">${PRODUCTS.length ? "No products match your search." : "No products yet. Add one above to start tracking."}</div>`;
+        return;
+      }
+      grid.innerHTML = "";
+      for (const p of list) {
+        const card = document.createElement("div");
+        card.className = "card";
+        const statusCls = p.latest_error ? "error" : p.status;
+        const statusTxt = p.latest_error ? "error" : p.status.replace("_"," ");
+        const img = p.id ? "" : "";
+        const chartId = "c_" + encId(p.id);
+        card.innerHTML = `
+          ${p.image_url ? `<img class="img" src="${esc(p.image_url)}" onerror="this.style.display='none'"/>` : ""}
+          <h2>${esc(p.name)}</h2>
+          <div class="meta">${esc(p.url)}</div>
+          <span class="badge ${statusCls}">${statusTxt}</span>
+          ${p.drop_pct!=null ? `<span class="drop">▼ ${p.drop_pct}% from lowest</span>` : ""}
+          <div class="prices">
+            <div>Latest<strong>${fmt(p.latest_price)}</strong></div>
+            <div>Target<strong>${fmt(p.target_price)}</strong></div>
+            <div>Lowest<strong>${fmt(p.lowest_price)}</strong></div>
+          </div>
+          ${p.latest_error ? `<div class="err-hint">⚠ ${esc(p.latest_error).slice(0,80)}</div>` : ""}
+          <div class="chart-wrap"><canvas id="${chartId}"></canvas></div>
+          <div class="actions">
+            <button onclick="priceNow('${encodeURIComponent(p.id)}')">Live price</button>
+            <button class="ghost" onclick="editTarget('${encodeURIComponent(p.id)}')">Edit target</button>
+            <button class="ghost" style="border-color:var(--danger);color:#fca5a5" onclick="removeProduct('${encodeURIComponent(p.id)}')">Remove</button>
+          </div>`;
+        grid.appendChild(card);
+        loadChart(chartId, p.id);
+      }
+    }
+
+    async function loadChart(canvasId, id) {
+      try {
+        const hist = await (await fetch("/history/" + encodeURIComponent(id) + "?limit=60")).json();
+        const pts = hist.filter(h => h.price != null).slice().reverse();
+        if (!pts.length) return;
+        const ctx = document.getElementById(canvasId);
+        const target = (PRODUCTS.find(p=>p.id===id)||{}).target_price;
+        const ds = [{ label:"Price", data:pts.map(h=>h.price), borderColor:"#22c55e",
+          backgroundColor:"rgba(34,197,94,.12)", fill:true, tension:.25, pointRadius:0 }];
+        if (target) ds.push({ label:"Target", data:pts.map(()=>target), borderColor:"#f59e0b",
+          borderDash:[5,4], pointRadius:0, fill:false });
+        new Chart(ctx, { type:"line", data:{ labels:pts.map(h=>new Date(h.scraped_at).toLocaleString()), datasets:ds },
+          options:{ responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{labels:{color:"#94a3b8", boxWidth:12}} },
+            scales:{ x:{ ticks:{color:"#64748b", maxTicksLimit:5} }, y:{ ticks:{color:"#64748b"} } } } });
+      } catch(e){ /* ignore */ }
+    }
+
+    async function loadAll() { await Promise.all([loadProducts(), loadStats()]); }
+
+    async function runCheck() {
+      const btn = document.getElementById("checkBtn"), lbl = document.getElementById("checkLbl");
+      btn.disabled = true; lbl.innerHTML = '<span class="spinner"></span> Checking...';
+      try {
+        await fetch("/check", { method:"POST" });
+        toast("Price check started — refreshing soon");
+        setTimeout(loadAll, 4000);
+      } finally { btn.disabled = false; lbl.textContent = "Check now"; }
+    }
+
+    async function priceNow(id) {
+      const res = await fetch("/price-now/" + id);
+      const d = await res.json();
+      toast(res.ok ? "Live price: " + fmt(d.price) : "Error: " + d.detail, !res.ok);
+      loadAll();
+    }
+
+    async function editTarget(id) {
+      const url = decodeURIComponent(id);
+      const p = PRODUCTS.find(x => x.id === url);
+      const val = prompt("New target price (INR):", p ? p.target_price : "");
+      if (val == null) return;
+      const res = await fetch("/target", { method:"PATCH", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ query: url, target_price: parseFloat(val) }) });
+      toast(res.ok ? "Target updated" : "Error: " + (await res.json()).detail, !res.ok);
+      loadAll();
+    }
+
+    async function removeProduct(id) {
+      if (!confirm("Remove this product?")) return;
+      await fetch("/remove", { method:"DELETE", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ query: decodeURIComponent(id) }) });
+      toast("Product removed"); loadAll();
+    }
+
+    async function testNotify() {
+      const res = await fetch("/test-notification", { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({}) });
+      const d = await res.json();
+      const sent = Object.entries(d.results||{}).filter(([,v])=>v).map(([k])=>k).join(", ") || "none";
+      toast("Test alert sent via: " + sent);
+    }
+
+    document.getElementById("addForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = { name:document.getElementById("name").value, url:document.getElementById("url").value,
+        target_price:parseFloat(document.getElementById("target").value) };
+      const res = await fetch("/add", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+      if (res.ok) { toast("Added!"); e.target.reset(); loadAll(); }
+      else { const d = await res.json(); toast("Error: " + d.detail, true); }
+    });
+
+    loadAll();
+  </script>
+</body>
+</html>
